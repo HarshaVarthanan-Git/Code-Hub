@@ -1,0 +1,21 @@
+name: Verify
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  php:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        php: ['8.3', '8.4']
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: shivammathur/setup-php@5f1304b0609e3fa262f44beac993bd4bafd5ce26
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: mysqli, pdo_mysql, curl, mbstring, dom, zip, gd
+          coverage: none
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - run: sh scripts/check.sh

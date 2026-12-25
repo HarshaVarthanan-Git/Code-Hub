@@ -1,24 +1,15 @@
 <?php
 session_start();
+require_once __DIR__ . '/lib/csrf.php';
+requireCsrf();
 
 // Check if user is logged in and is an admin
 if (!isset($_SESSION['user_id']) || $_SESSION['role'] !== 'admin') {
-    header('Location: login.php');
+    header('Location: index.php');
     exit();
 }
 
-// Database connection
-$host = 'localhost';
-$dbname = 'codehub_db';
-$username = 'root';
-$password = '';
-
-try {
-    $pdo = new PDO("mysql:host=$host;dbname=$dbname", $username, $password);
-    $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
-} catch (PDOException $e) {
-    die("Connection failed: " . $e->getMessage());
-}
+require_once __DIR__ . '/config.php';
 
 $message = '';
 $error = '';
@@ -780,16 +771,19 @@ function getTestStatus($test) {
 
     <!-- Hidden forms -->
     <form id="deleteForm" method="POST" style="display: none;">
+<?php echo csrfField(); ?>
         <input type="hidden" name="action" value="delete_problem">
         <input type="hidden" name="problem_id" id="deleteProblemId">
     </form>
 
     <form id="orderForm" method="POST" style="display: none;">
+<?php echo csrfField(); ?>
         <input type="hidden" name="action" value="update_order">
         <input type="hidden" name="problem_orders" id="problemOrders">
     </form>
 
     <form id="bulkDeleteForm" method="POST" style="display: none;">
+<?php echo csrfField(); ?>
         <input type="hidden" name="action" value="bulk_delete">
         <input type="hidden" name="problem_ids" id="bulkProblemIds">
     </form>

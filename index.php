@@ -1,5 +1,7 @@
 <?php
 session_start();
+require_once __DIR__ . '/lib/csrf.php';
+requireCsrf();
 
 // Redirect if already logged in
 if (isset($_SESSION['user_id'])) {
@@ -11,24 +13,13 @@ if (isset($_SESSION['user_id'])) {
     exit();
 }
 
-// Database connection
-$host = 'localhost';
-$dbname = 'codehub_db';
-$username = 'root';
-$password = '';
-
-try {
-    $pdo = new PDO("mysql:host=$host;dbname=$dbname", $username, $password);
-    $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
-} catch (PDOException $e) {
-    die("Connection failed: " . $e->getMessage());
-}
 
 $error_message = '';
 $success_message = '';
 
 // Handle login form submission
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    require_once __DIR__ . '/config.php';
     $username = trim($_POST['username'] ?? ''); // Email for both roles
     $roll_no = trim($_POST['roll_no'] ?? ''); // Roll number (for students)
     $password = $_POST['password'] ?? '';
@@ -41,8 +32,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $error_message = "Roll number is required for students.";
     } else {
         try {
-            // DEBUG: Add some debugging info (remove this in production)
-            error_log("Login attempt - Email: $username, Roll: $roll_no, Role: $role");
+
             
             // Prepare query based on role
             if ($role === 'student') {
@@ -64,34 +54,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             
             $user = $stmt->fetch(PDO::FETCH_ASSOC);
-            
-            // DEBUG: Log what we found
-            if ($user) {
-                error_log("User found: " . json_encode($user));
-            } else {
-                error_log("No user found with these credentials");
-            }
+
             
             if ($user) {
-                // Check if password is hashed or plain text
-                $password_match = false;
-                
-                // DEBUG: Log password comparison
-                error_log("Comparing passwords - Input: '$password', DB: '{$user['password']}'");
-                
-                if (password_get_info($user['password'])['algo']) {
-                    // Password is hashed, use password_verify
-                    $password_match = password_verify($password, $user['password']);
-                    error_log("Using password_verify: " . ($password_match ? 'MATCH' : 'NO MATCH'));
-                } else {
-                    // Password is plain text, do direct comparison
-                    $password_match = ($password === $user['password']);
-                    error_log("Using direct comparison: " . ($password_match ? 'MATCH' : 'NO MATCH'));
+                require_once __DIR__ . '/lib/passwords.php';
+                $password_match = verify_account_password($password, $user['password']);
+                if ($password_match && account_password_needs_upgrade($user['password'])) {
+                    $upgrade = $pdo->prepare('UPDATE users SET password = ? WHERE id = ? AND password = ?');
+                    $upgrade->execute([password_hash($password, PASSWORD_DEFAULT), $user['id'], $user['password']]);
                 }
                 
                 if ($password_match) {
-                if ($password_match) {
-                    // Login successful
+                    // Rotate the session identifier after authentication.
+                    session_regenerate_id(true);
                     $_SESSION['user_id'] = $user['id'];
                     $_SESSION['email'] = $user['email'];
                     $_SESSION['role'] = $user['role'];
@@ -116,7 +91,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         header('Location: student_dashboard.php');
                     }
                     exit();
-                }
                 } else {
                     $error_message = "Invalid credentials. Please check your details and try again.";
                 }
@@ -124,7 +98,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $error_message = "Invalid credentials. Please check your details and try again.";
             }
         } catch (PDOException $e) {
-            error_log("Database error: " . $e->getMessage());
             $error_message = "Login failed. Please try again later.";
         }
     }
@@ -612,6 +585,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <?php endif; ?>
 
             <form method="POST" action="" id="loginForm">
+<?php echo csrfField(); ?>
                 <div class="role-toggle">
                     <div class="role-option active" data-role="student">
                         <i class="fas fa-user-graduate"></i>

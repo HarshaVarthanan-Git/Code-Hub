@@ -1,0 +1,8 @@
+/.env
+/.env.*
+!/.env.example
+/vendor/
+/.phpunit.cache/
+*.log
+.DS_Store
+__pycache__/

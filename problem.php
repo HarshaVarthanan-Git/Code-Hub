@@ -1,10 +1,12 @@
 <?php
 session_start();
+require_once __DIR__ . '/lib/csrf.php';
+requireCsrf();
 require_once 'config.php';
 
 // Check if user is logged in
 if (!isset($_SESSION['user_id'])) {
-    header('Location: login.php');
+    header('Location: index.php');
     exit();
 }
 
@@ -177,7 +179,7 @@ if ($_POST && isset($_POST['action'])) {
 
 // Function to execute code using Judge0 API
 function executeCode($code, $language_id, $input) {
-    $judge0_url = 'https://judge0-ce.p.rapidapi.com/submissions?wait=true';
+    $judge0_url = 'https://judge0-ce.p.rapidapi.com/submissions?wait=true&base64_encoded=true';
     $api_key = 'YOUR_RAPIDAPI_KEY'; // Replace with your actual RapidAPI key
     
     $data = [
@@ -207,7 +209,7 @@ function executeCode($code, $language_id, $input) {
         return formatExecutionResult($result);
     }
     
-    return ['success' => false, 'error' => 'Failed to execute code'];
+    return ['success' => false, 'output' => '', 'error' => 'Failed to execute code', 'compilation_error' => false];
 }
 
 function formatExecutionResult($result) {
@@ -232,6 +234,7 @@ function formatExecutionResult($result) {
         
         return [
             'success' => false,
+            'output' => '',
             'error' => $error_msg,
             'compilation_error' => $status_id == 6,
             'time' => floatval($result['time'] ?? 0) * 1000,
@@ -531,6 +534,7 @@ try {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/x-www-form-urlencoded',
+                    'X-CSRF-Token': <?php echo json_encode(csrfToken()); ?>,
                 },
                 body: `action=run&code=${encodeURIComponent(code)}&language=${language}`
             })
@@ -592,6 +596,7 @@ try {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/x-www-form-urlencoded',
+                    'X-CSRF-Token': <?php echo json_encode(csrfToken()); ?>,
                 },
                 body: `action=submit&code=${encodeURIComponent(code)}&language=${language}`
             })
