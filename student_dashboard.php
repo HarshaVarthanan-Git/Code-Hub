@@ -1,24 +1,15 @@
 <?php
 session_start();
+require_once __DIR__ . '/lib/csrf.php';
+requireCsrf();
 
 // Check if user is logged in and is a student
 if (!isset($_SESSION['user_id']) || $_SESSION['role'] !== 'student') {
-    header('Location: login.php');
+    header('Location: index.php');
     exit();
 }
 
-// Database connection
-$host = 'localhost';
-$dbname = 'codehub_db';
-$username = 'root';
-$password = '';
-
-try {
-    $pdo = new PDO("mysql:host=$host;dbname=$dbname", $username, $password);
-    $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
-} catch (PDOException $e) {
-    die("Connection failed: " . $e->getMessage());
-}
+require_once __DIR__ . '/config.php';
 
 $user_id = $_SESSION['user_id'];
 $current_time = date('Y-m-d H:i:s');

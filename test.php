@@ -1,24 +1,15 @@
 <?php
 session_start();
+require_once __DIR__ . '/lib/csrf.php';
+requireCsrf();
 
 // Check if user is logged in and is a student
 if (!isset($_SESSION['user_id']) || $_SESSION['role'] !== 'student') {
-    header('Location: login.php');
+    header('Location: index.php');
     exit();
 }
 
-// Database connection
-$host = 'localhost';
-$dbname = 'codehub_db';
-$username = 'root';
-$password = '';
-
-try {
-    $pdo = new PDO("mysql:host=$host;dbname=$dbname", $username, $password);
-    $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
-} catch (PDOException $e) {
-    die("Connection failed: " . $e->getMessage());
-}
+require_once __DIR__ . '/config.php';
 
 $user_id = $_SESSION['user_id'];
 $test_id = isset($_GET['id']) ? (int)$_GET['id'] : 0;
@@ -58,11 +49,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 class APIConfig {
     // Judge0 API Configuration
     const JUDGE0_URL = 'https://judge0-ce.p.rapidapi.com';
-    const JUDGE0_API_KEY = 'b2857905a5msh638fe3dd1bfafeep13eae2jsnf8efba9a3b56'; // Get from RapidAPI
+    public static function judge0Key(): string { return getenv('JUDGE0_API_KEY') ?: ''; }
     
     // HackerEarth API Configuration  
     const HACKEREARTH_URL = 'https://api.hackerearth.com/v4/partner/code-evaluation/submissions/';
-    const HACKEREARTH_CLIENT_SECRET = 'your-hackerearth-client-secret';
+    public static function hackerEarthSecret(): string { return getenv('HACKEREARTH_CLIENT_SECRET') ?: ''; }
     
     // Sphere Engine API Configuration
     const SPHERE_URL = 'https://sphere-engine.com/api/v4/compilers';
@@ -76,7 +67,7 @@ class Judge0Service {
     
     public function __construct() {
         $this->apiUrl = APIConfig::JUDGE0_URL;
-        $this->apiKey = APIConfig::JUDGE0_API_KEY;
+        $this->apiKey = APIConfig::judge0Key();
     }
     
     private function getLanguageId($language) {
@@ -92,6 +83,7 @@ class Judge0Service {
     }
     
     public function executeCode($code, $language, $input = '', $timeLimit = 5) {
+        if ($this->apiKey === '') { throw new RuntimeException('Judge0 is not configured.'); }
         $submission = [
             'source_code' => base64_encode($code),
             'language_id' => $this->getLanguageId($language),
@@ -114,7 +106,7 @@ class Judge0Service {
     private function submitCode($submission) {
         $ch = curl_init();
         curl_setopt_array($ch, [
-            CURLOPT_URL => $this->apiUrl . '/submissions',
+            CURLOPT_URL => $this->apiUrl . '/submissions?base64_encoded=true',
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_POST => true,
             CURLOPT_POSTFIELDS => json_encode($submission),
@@ -146,7 +138,7 @@ class Judge0Service {
         do {
             $ch = curl_init();
             curl_setopt_array($ch, [
-                CURLOPT_URL => $this->apiUrl . '/submissions/' . $token,
+                CURLOPT_URL => $this->apiUrl . '/submissions/' . rawurlencode($token) . '?base64_encoded=true',
                 CURLOPT_RETURNTRANSFER => true,
                 CURLOPT_HTTPHEADER => [
                     'X-RapidAPI-Key: ' . $this->apiKey,
@@ -186,7 +178,7 @@ class HackerEarthService {
     
     public function __construct() {
         $this->apiUrl = APIConfig::HACKEREARTH_URL;
-        $this->clientSecret = APIConfig::HACKEREARTH_CLIENT_SECRET;
+        $this->clientSecret = APIConfig::hackerEarthSecret();
     }
     
     private function mapLanguage($language) {
@@ -202,6 +194,7 @@ class HackerEarthService {
     }
     
     public function executeCode($code, $language, $input = '') {
+        if ($this->clientSecret === '') { throw new RuntimeException('HackerEarth is not configured.'); }
         $data = [
             'lang' => $this->mapLanguage($language),
             'source' => $code,
@@ -437,6 +430,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit_code'])) {
     $code = $_POST['code'];
     
     try {
+        // Validate the selected problem against this active contest on the server.
+        $allowed = $pdo->prepare('SELECT p.id FROM problems p JOIN tests t ON t.id = p.test_id WHERE p.id = ? AND t.id = ? AND t.start_time <= NOW() AND t.end_time >= NOW()');
+        $allowed->execute([$problem_id, $test_id]);
+        if (!$allowed->fetchColumn() || ($_SESSION['warnings_' . $test_id] ?? 0) > 1) {
+            throw new RuntimeException('Submission is not allowed for this contest.');
+        }
         // Insert submission record
         $submitQuery = "INSERT INTO submissions (user_id, problem_id, language, code, status, created_at) 
                        VALUES (?, ?, ?, ?, 'Pending', NOW())";
@@ -1653,6 +1652,7 @@ function truncateText($text, $length = 50) {
                 <!-- Code Editor Section -->
                 <div class="code-editor-section">
                     <form method="POST" id="codeForm">
+<?php echo csrfField(); ?>
                         <input type="hidden" name="submit_code" value="1">
                         <input type="hidden" name="problem_id" value="<?php echo $current_problem['id']; ?>">
                         
@@ -2048,6 +2048,7 @@ rl.on('line', (input) => {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/x-www-form-urlencoded',
+                    'X-CSRF-Token': <?php echo json_encode(csrfToken()); ?>,
                 },
                 body: `action=add_warning&warning_type=${type}`
             })
@@ -2183,18 +2184,7 @@ rl.on('line', (input) => {
 
         // Run code functionality (for testing without submitting)
         function runCode() {
-            const runBtn = document.getElementById('runBtn');
-            const originalText = runBtn.innerHTML;
-            
-            runBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Running...';
-            runBtn.disabled = true;
-            
-            // Simulate code execution (you can implement actual execution logic)
-            setTimeout(() => {
-                runBtn.innerHTML = originalText;
-                runBtn.disabled = false;
-                showSaveIndicator('Code executed successfully');
-            }, 2000);
+            showSaveIndicator('Preview execution is not implemented. Submit to evaluate with the configured provider.');
         }
 
         // Form submission with loading state

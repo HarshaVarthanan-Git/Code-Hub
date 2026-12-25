@@ -1,5 +1,7 @@
 <?php
-session_start(); // Start the session
+session_start();
+require_once __DIR__ . '/lib/csrf.php';
+requireCsrf(); // Start the session
 
 // Unset all session variables
 session_unset();

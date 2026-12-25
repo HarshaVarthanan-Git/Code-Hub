@@ -1,9 +1,11 @@
 <?php
 session_start();
+require_once __DIR__ . '/lib/csrf.php';
+requireCsrf();
 
 // Check if user is logged in and is an admin
 if (!isset($_SESSION['user_id']) || $_SESSION['role'] !== 'admin') {
-    header('Location: login.php');
+    header('Location: index.php');
     exit();
 }
 
@@ -14,18 +16,7 @@ if (!$problem_id) {
     exit();
 }
 
-// Database connection
-$host = 'localhost';
-$dbname = 'codehub_db';
-$username = 'root';
-$password = '';
-
-try {
-    $pdo = new PDO("mysql:host=$host;dbname=$dbname", $username, $password);
-    $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
-} catch (PDOException $e) {
-    die("Connection failed: " . $e->getMessage());
-}
+require_once __DIR__ . '/config.php';
 
 $success_message = '';
 $error_message = '';
@@ -120,7 +111,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $existingTestCases = $testCasesStmt->fetchAll(PDO::FETCH_ASSOC);
         
     } catch (Exception $e) {
-        $pdo->rollBack();
+        if ($pdo->inTransaction()) { $pdo->rollBack(); }
         $error_message = $e->getMessage();
     }
 }
@@ -549,6 +540,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             </div>
             <div class="form-content">
                 <form method="POST" id="problemForm">
+<?php echo csrfField(); ?>
                     <div class="form-grid">
                         <div class="form-group">
                             <label for="title">Problem Title *</label>
@@ -647,6 +639,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     <!-- Delete confirmation form -->
     <form id="deleteForm" method="POST" action="delete_problem.php" style="display: none;">
+<?php echo csrfField(); ?>
         <input type="hidden" name="problem_id" value="<?php echo $problem_id; ?>">
     </form>
 

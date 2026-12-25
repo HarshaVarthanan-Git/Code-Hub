@@ -1,24 +1,15 @@
 <?php
 session_start();
+require_once __DIR__ . '/lib/csrf.php';
+requireCsrf();
 
 // Check if user is logged in and is an admin
 if (!isset($_SESSION['user_id']) || $_SESSION['role'] !== 'admin') {
-    header('Location: login.php');
+    header('Location: index.php');
     exit();
 }
 
-// Database connection
-$host = 'localhost';
-$dbname = 'codehub_db';
-$username = 'root';
-$password = '';
-
-try {
-    $pdo = new PDO("mysql:host=$host;dbname=$dbname", $username, $password);
-    $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
-} catch (PDOException $e) {
-    die("Connection failed: " . $e->getMessage());
-}
+require_once __DIR__ . '/config.php';
 
 $success_message = '';
 $error_message = '';
@@ -760,6 +751,7 @@ $stats = $statsStmt->fetch(PDO::FETCH_ASSOC);
             <span class="close" onclick="closeModal('addUserModal')">&times;</span>
             <h3><i class="fas fa-user-plus"></i> Add New User</h3>
             <form method="POST">
+<?php echo csrfField(); ?>
                 <input type="hidden" name="action" value="add_user">
                 
                 <div class="form-group">
@@ -807,6 +799,7 @@ $stats = $statsStmt->fetch(PDO::FETCH_ASSOC);
             <span class="close" onclick="closeModal('editUserModal')">&times;</span>
             <h3><i class="fas fa-user-edit"></i> Edit User</h3>
             <form method="POST">
+<?php echo csrfField(); ?>
                 <input type="hidden" name="action" value="edit_user">
                 <input type="hidden" id="edit_user_id" name="user_id">
                 
@@ -846,6 +839,7 @@ $stats = $statsStmt->fetch(PDO::FETCH_ASSOC);
 
     <!-- Delete confirmation form (hidden) -->
     <form id="deleteForm" method="POST" style="display: none;">
+<?php echo csrfField(); ?>
         <input type="hidden" name="action" value="delete_user">
         <input type="hidden" id="delete_user_id" name="user_id">
     </form>
